@@ -2,3 +2,4 @@ ansible/
 k8s/
 terraform/
 *.tfstate
+__init__.py
