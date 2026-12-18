@@ -1,3 +1,4 @@
+import logging
 import os
 import socket
 from contextlib import asynccontextmanager
@@ -8,7 +9,10 @@ from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import DateTime, Integer, Numeric, String, Text, create_engine, func, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+
+logger = logging.getLogger("uvicorn.error")
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL", "postgresql+psycopg://app:app@localhost:5432/app"
@@ -67,6 +71,13 @@ def get_db():
     db = SessionLocal()
     try:
         yield db
+    except SQLAlchemyError as exc:
+        # Covers connection failures and pool exhaustion (QueuePool timeout).
+        logger.warning("Database error: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database unavailable",
+        ) from exc
     finally:
         db.close()
 
