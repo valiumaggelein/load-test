@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+.git/
+k6/
+docker-compose.yml

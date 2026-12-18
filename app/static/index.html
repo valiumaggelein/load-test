@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Items</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    h1 { margin-bottom: 0.25rem; }
+    .host { color: #777; font-size: 0.85rem; margin-bottom: 1.5rem; }
+    form { display: grid; grid-template-columns: 2fr 3fr 1fr 1fr auto; gap: 0.5rem; margin-bottom: 1.5rem; }
+    input, button { padding: 0.45rem; font: inherit; }
+    button { cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid #ddd; }
+    td.actions { white-space: nowrap; }
+    .error { color: #b00020; min-height: 1.2em; }
+  </style>
+</head>
+<body>
+  <h1>Items</h1>
+  <div class="host" id="host"></div>
+
+  <form id="form">
+    <input name="name" placeholder="Name" required />
+    <input name="description" placeholder="Description" />
+    <input name="price" type="number" step="0.01" min="0" placeholder="Price" />
+    <input name="quantity" type="number" min="0" placeholder="Qty" />
+    <button type="submit" id="submit">Add</button>
+  </form>
+  <div class="error" id="error"></div>
+
+  <table>
+    <thead><tr><th>ID</th><th>Name</th><th>Description</th><th>Price</th><th>Qty</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+<script>
+  const form = document.getElementById("form");
+  const rows = document.getElementById("rows");
+  const errorEl = document.getElementById("error");
+  const submitBtn = document.getElementById("submit");
+  let editingId = null;
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    return res.status === 204 ? null : res.json();
+  }
+
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  async function load() {
+    try {
+      const items = await api("/api/items?limit=100");
+      rows.innerHTML = items.map(i => `
+        <tr>
+          <td>${i.id}</td><td>${esc(i.name)}</td><td>${esc(i.description)}</td>
+          <td>${Number(i.price).toFixed(2)}</td><td>${i.quantity}</td>
+          <td class="actions">
+            <button onclick='edit(${JSON.stringify(i).replace(/'/g, "&#39;")})'>Edit</button>
+            <button onclick="del(${i.id})">Delete</button>
+          </td>
+        </tr>`).join("");
+      errorEl.textContent = "";
+    } catch (e) { errorEl.textContent = e.message; }
+  }
+
+  function edit(item) {
+    editingId = item.id;
+    form.name.value = item.name;
+    form.description.value = item.description ?? "";
+    form.price.value = item.price;
+    form.quantity.value = item.quantity;
+    submitBtn.textContent = "Save";
+  }
+
+  async function del(id) {
+    try { await api(`/api/items/${id}`, { method: "DELETE" }); load(); }
+    catch (e) { errorEl.textContent = e.message; }
+  }
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const body = JSON.stringify({
+      name: form.name.value,
+      description: form.description.value || null,
+      price: Number(form.price.value || 0),
+      quantity: Number(form.quantity.value || 0),
+    });
+    try {
+      if (editingId) await api(`/api/items/${editingId}`, { method: "PUT", body });
+      else await api("/api/items", { method: "POST", body });
+      editingId = null;
+      submitBtn.textContent = "Add";
+      form.reset();
+      load();
+    } catch (e) { errorEl.textContent = e.message; }
+  });
+
+  fetch("/health").then(r => r.json()).then(h => document.getElementById("host").textContent = `Served by ${h.host}`);
+  load();
+</script>
+</body>
+</html>

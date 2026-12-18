@@ -1,0 +1,4 @@
+ansible/
+k8s/
+terraform/
+*.tfstate
